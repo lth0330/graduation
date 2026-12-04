@@ -30,12 +30,11 @@ Park-On은 아파트 주차장에서 발생하는 차량 등록, 방문차량 �
 
 ## 2. 역할 구성
 
-| 역할 | 담당 내용 |
-| --- | --- |
-| Web Frontend | React + Vite 기반 관리자 웹 화면 구현, 주차 상태 모니터링, 관리자 알림, 문의 관리 화면 |
-| Backend | Spring Boot API 구현, JWT 인증/권한 처리, DB 연동, 웹/앱/Python 공용 API 설계 |
-| App | Flutter 기반 입주민 앱 구현, 회원가입, 차량 등록, 방문차량 등록, 문의, 알림 화면 |
-| Python / AI | YOLO, OCR, OpenCV 기반 차량/번호판 인식 및 FastAPI 연동 |
+| 역할 | 인원 | 담당 내용 |
+| --- | --- | --- |
+| Web (관리자 웹 · 백엔드) | 1명 | React + Vite 관리자 웹, Spring Boot API·JWT 인증/권한·DB 연동, 웹/앱/Python 공용 API 설계, 입구 차단기 카메라 연동 |
+| App | 1명 | Flutter 입주민 앱: 회원가입, 차량·방문차량 등록, 주차 현황, 문의, 알림 |
+| Python / AI | 2명 | YOLO·OCR·OpenCV 기반 차량/번호판 인식, FastAPI 중계 서버 |
 
 ## 3. 기술 스택
 
