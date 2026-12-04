@@ -28,14 +28,13 @@ Park-On은 아파트 주차장에서 발생하는 차량 등록, 방문차량 �
 - 입주민 문의 작성 및 관리자 답변
 - Firebase FCM 기반 앱 알림
 
-## 2. 팀원 / 역할
+## 2. 역할 구성
 
-| 이름 | 역할 | 담당 내용 |
+| 역할 | 인원 | 담당 내용 |
 | --- | --- | --- |
-| 추후 수정 | Web Frontend | React + Vite 기반 관리자 웹 화면 구현, 주차 상태 모니터링, 관리자 알림, 문의 관리 화면 |
-| 추후 수정 | Backend | Spring Boot API 구현, JWT 인증/권한 처리, DB 연동, 웹/앱/Python 공용 API 설계 |
-| 추후 수정 | App | Flutter 기반 입주민 앱 구현, 회원가입, 차량 등록, 방문차량 등록, 문의, 알림 화면 |
-| 추후 수정 | Python / AI | YOLO, OCR, OpenCV 기반 차량/번호판 인식 및 FastAPI 연동 |
+| Web (관리자 웹 · 백엔드) | 1명 | React + Vite 관리자 웹, Spring Boot API·JWT 인증/권한·DB 연동, 웹/앱/Python 공용 API 설계, 입구 차단기 카메라 연동 |
+| App | 1명 | Flutter 입주민 앱: 회원가입, 차량·방문차량 등록, 주차 현황, 문의, 알림 |
+| Python / AI | 2명 | YOLO·OCR·OpenCV 기반 차량/번호판 인식, FastAPI 중계 서버 |
 
 ## 3. 기술 스택
 
@@ -214,14 +213,8 @@ SPRING_SQL_INIT_MODE=never ./gradlew bootRun
 
 시연용 서버는 AWS EC2(백엔드)와 RDS(MySQL 8.4)에서 운영했습니다. 서버에서는 jar를 systemd 서비스로 실행하고, DB·메일·JWT 값은 위 환경변수로 넣습니다.
 
-## 6. 시연영상 링크
-
-- 시연 영상: 추후 추가
-
-## 7. 참고 링크
+## 6. 참고 링크
 
 - GitHub: 백엔드 [lth0330/graduation](https://github.com/lth0330/graduation), 관리자 웹 [lth0330/graduation_front](https://github.com/lth0330/graduation_front)
-- Figma: 추후 추가
-- 발표 자료: 추후 추가
 - API 명세: `docs/backend_api_spec.md`
 - 백엔드 프로젝트 위치: `web/graduation`
