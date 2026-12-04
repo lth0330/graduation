@@ -514,7 +514,7 @@ slot   일반 주차칸
 aisle  통로 주차칸
 ```
 
-`current_car_number`는 빈 칸이면 `null`, 차가 있지만 번호가 없는 칸(관리자가 `주차됨`·`사용 불가`로 바꾼 칸)이면 빈 문자열 `""`입니다. 앱은 `칸 번호 == 내 차 번호`로 내 차를 찾는데, 차가 없는 입주민도 내 차 번호가 `null`이라 그런 칸이 '내 차'로 보이던 문제를 막기 위해서입니다(2026-11-04).
+`current_car_number`는 빈 칸이면 `null`, 차가 있지만 번호가 없는 칸(관리자가 `주차됨`·`사용 불가`로 바꾼 칸)이면 빈 문자열 `""`입니다.
 
 ## 14. 앱 문의/알림/설정
 
@@ -569,13 +569,13 @@ FastAPI가 Spring Boot로 전달하는 주차/차단기 API입니다.
 - 입차 이벤트는 기존 `image_path`와 새 `image_base64`를 모두 받을 수 있습니다. `image_base64`가 있으면 Spring Boot가 이미지 파일을 `/uploads/parking-snapshots/...`로 저장한 뒤 그 경로를 `parking_history.image_path`에 저장합니다.
 - 번호판 수정 `/api/parking/update-plate`도 `image_base64`를 받을 수 있으며, 이미 생성된 진행 중 주차 기록의 `image_path`를 갱신합니다.
 - 번호판 수정 요청에 `needs_review=true`와 후보 목록이 포함되면 `plate_correction_review`에 관리자 확인 대기 기록을 저장하고 `plate_review_required` 관리자 알림을 생성할 수 있습니다. `needs_review`가 없으면 확실한 번호로 보고, 남아 있던 검토 항목을 `AUTO_RESOLVED`로 닫습니다.
-- 출차 요청의 `exit_time`이 그 칸 현재 차량의 입차 시각보다 이전이면 출차를 무시하고 `"result": "ignored"`를 반환합니다. FastAPI가 예전 출차를 다시 보낼 때 같은 칸에 새로 들어온 차가 출차되던 문제를 막습니다.
-- 통로(이중주차) 칸 여부는 칸 종류 `zone_type = double_lane`으로 판단합니다. 종류가 비어 있는 예전 데이터만 이름(`통로`, `a-b1-007~009`)으로 판단합니다.
+- 출차 요청의 `exit_time`이 그 칸 현재 차량의 입차 시각보다 이전이면 출차를 무시하고 `"result": "ignored"`를 반환합니다. 같은 칸에 새로 들어온 차를 보호합니다.
+- 통로(이중주차) 칸 여부는 칸 종류 `zone_type = double_lane`으로 판단합니다.
 - `/api/gate/assign-plate`는 이미 출차한 주차 기록에는 번호를 붙이지 않고 `409 Conflict`("이미 출차한 주차 기록에는 번호판을 연결할 수 없습니다.")를 반환합니다.
 
 차단기 개방 판단 (`/api/gate/check`):
 
-- 입주민 차량이라도 가입 승인 대기·거절(`PENDING`, `REJECTED`) 입주민의 차량이거나, 다른 아파트 입주민의 차량이면 입주민 차량으로 보지 않습니다. 이때 `reason`은 "가입 승인되지 않았거나 다른 아파트 입주민의 차량입니다."입니다. 승인 상태가 비어 있는 예전 데이터는 막지 않습니다.
+- 입주민 차량이라도 가입 승인 대기·거절(`PENDING`, `REJECTED`) 입주민의 차량이거나, 다른 아파트 입주민의 차량이면 입주민 차량으로 보지 않습니다. 이때 `reason`은 "가입 승인되지 않았거나 다른 아파트 입주민의 차량입니다."입니다.
 - 차단기 점유율(만차) 판단과 대시보드 사용률은 같은 기준을 씁니다: 일반 주차칸(`normal`)만 세고, 그중 `occupied` 칸을 사용 중으로 봅니다.
 - OCR 실패 등 Python 알림 요청은 `/api/gate/alert`를 통해 관리자 알림(`manager_notification`)으로 저장합니다. `apartment_no`나 `history_id`가 없어도 `zone`으로 주차구역을 찾아 해당 아파트 알림으로 저장합니다.
 - OCR 실패 알림은 `reference_type=parking_history`, `reference_id=history_id` 기준으로 저장합니다. `history_id`가 없는 경우에도 알림은 저장할 수 있지만, 알림 상세의 `parkingHistory`는 null입니다.
@@ -681,14 +681,8 @@ FastAPI가 Spring Boot로 전달하는 주차/차단기 API입니다.
 - Flutter 앱 최신 참고본은 `app\parking2-main`이며, API 기본 주소는 `lib\main.dart`의 `baseUrl`을 사용합니다.
 - Android 에뮬레이터에서는 `localhost` 대신 `10.0.2.2`를 사용합니다.
 
-## 18. 현재 확인된 주의사항
+## 18. 참고
 
-- 최신 앱 참고본 `app\parking2-main` 기준 `parking_screen.dart`는 백엔드 앱 주차구역 응답의 `type == "aisle"` 기준으로 통로 주차칸을 구분합니다.
-- 최신 앱 참고본 `app\parking2-main` 기준 `settings_screen.dart`는 `/api/user-info`의 `a_name`을 화면에 반영하고 `POST /api/test-push`를 호출합니다.
-- 최신 앱 참고본 `app\parking2-main` 기준 `main.dart`에는 FCM background handler가 추가되어 있습니다.
 - `POST /api/test-push`는 `RESIDENT` 권한이 필요합니다.
 - 앱 입주민 차량/방문차량 등록 API는 등록 가능 대수 제한과 차량번호 중복을 함께 검사합니다.
-- 최신 앱 참고본 `app\parking2-main\pubspec.yaml`에서 `http`는 현재 `dev_dependencies` 아래에 있습니다. 앱 런타임 코드가 사용하므로 정리 기준으로는 `dependencies` 아래로 옮기는 것이 안전하지만, 이번 문서 정리에서는 코드 수정은 하지 않습니다.
-- `src/main/resources/application-secret.properties`에는 DB/메일/JWT 비밀값이 들어 있고 Git에 올리지 않습니다.
-- `src/main/resources/firebase-key.json`은 현재 존재합니다. 서비스 계정 키이므로 Git에 올리지 않습니다.
-- 이미 원격 저장소에 올라간 키는 삭제 커밋만으로 안전해지지 않으므로 재발급해야 합니다.
+- DB·메일·JWT 비밀값(`application-secret.properties`)과 Firebase 키(`firebase-key.json`)는 Git에 올리지 않습니다.
