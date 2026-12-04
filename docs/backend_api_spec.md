@@ -1,6 +1,6 @@
 # 백엔드 API 명세
 
-기준일: 2026-06-14
+기준일: 2026-12-04 (마지막 반영: master `9ab8972`, 2026-11-04)
 
 Base URL:
 
@@ -73,6 +73,8 @@ http://localhost:8080
 승인/거절은 `PENDING` 상태의 신청만 처리할 수 있습니다. 이미 승인 또는 거절된 신청을 다시 처리하면 `409 Conflict`와 안내 메시지를 반환합니다.
 거절 요청의 `rejectReason`이 비어 있으면 `400 Bad Request`를 반환합니다.
 
+아파트 관리자 목록·상세 응답에는 `apartmentName`(아파트 이름)이 포함됩니다. 웹 관리자 `관리자 정보 관리` 목록의 아파트 이름 열에 사용합니다.
+
 ## 4. 입주민 승인
 
 | 기능 | Method | URL |
@@ -128,6 +130,8 @@ visitorCarLimit = 2
 | 차량 삭제 | DELETE | `/api/vehicles/{vehicleNo}` |
 
 입주민 차량 등록은 같은 아파트의 같은 동/호수 기준으로 현재 차량 수가 `residentCarLimit` 이상이면 실패합니다.
+
+차량번호는 띄어쓰기를 빼고 저장합니다(`123가 4567` → `123가4567`). 카메라·앱이 붙여 쓴 번호로 비교하기 때문입니다. 중복 검사도 띄어쓰기를 무시하고 비교하며, 같은 번호가 있으면 `409 Conflict`를 반환합니다.
 
 차량 등록 시 `ownerId`로 소유 입주민을 지정합니다. 차량 수정 시에는 기존 소유 입주민을 유지하고 차량번호, 차종, 비고만 수정합니다. 소유 입주민을 잘못 선택해 등록한 경우에는 차량을 삭제한 뒤 올바른 입주민에게 다시 등록합니다.
 
@@ -202,6 +206,23 @@ registered_cars.u_no -> user.u_no -> user.a_no
   "layoutHeight": 1
 }
 ```
+
+상태 변경 요청은 `status`와 `statusChangeReason`(변경 사유)이 모두 필요합니다. 둘 중 하나라도 비어 있으면 `400 Bad Request`("상태와 변경 사유를 입력해주세요.")를 반환합니다.
+
+```json
+{
+  "status": "disabled",
+  "statusChangeReason": "바닥 공사",
+  "zoneType": "normal"
+}
+```
+
+상태 변경 규칙 (2026-11-04):
+
+- 변경 사유는 관리자가 직접 바꿀 때만 저장합니다. 카메라 입차·출차·번호 갱신 때는 사유를 비웁니다(이전 차의 메모가 남지 않게).
+- `empty`(빈자리)로 바꾸면 그 칸에 남아 있던 주차 기록(`PARKED`)을 출차(`EXITED`)로 닫고, 확정 전이던 번호판 보정 항목도 `CANCELLED`로 내립니다.
+- 관리자가 `occupied`(주차됨)로만 바꿔 둔 칸(주차 기록 없음)에 카메라 입차가 오면 받아들입니다. 카메라가 기록한 차가 아직 있는 칸이면 `409 Conflict`("이미 주차 중인 구역입니다.")입니다.
+- `disabled`(사용 불가) 칸은 카메라 입차·출차가 와도 `disabled`와 사유를 유지하고 주차 기록만 남깁니다. 앱에도 `disabled`로 보내 대기자 빈자리 알림이 가지 않게 합니다.
 
 `layoutRow`, `layoutColumn`은 주차 상태 화면에서 표시할 시작 위치입니다.
 `layoutWidth`, `layoutHeight`는 CSS Grid 기준으로 해당 주차칸이 차지하는 가로/세로 칸 수입니다.
@@ -329,6 +350,19 @@ referenceId = plate_correction_review.review_id
 
 Python OCR 결과가 등록 차량 후보와 유사하지만 자동 확정하기 어려운 경우, 아파트 관리자가 웹의 `주차 관리 > 번호판 보정` 화면에서 직접 확정하는 API입니다.
 
+목록에 올라오는 경우:
+
+1. Python 번호판 수정 요청에 `needs_review=true`와 후보 목록이 있을 때
+2. 번호를 끝내 읽지 못한 차(`plate = UNKNOWN`, 주차 중)가 입차 뒤 **15초**가 지났을 때. 백엔드가 10초마다 확인해 올리며(`UnknownPlateReviewScheduler`), 한 주차 기록은 한 번만 올립니다. 이 경우 `candidateList`는 비어 있고 관리자가 번호를 직접 입력합니다.
+
+목록에서 내려가는 경우:
+
+- 관리자가 확정 → `CONFIRMED`
+- 확정 전에 차단기 역추적·확실한 재인식으로 번호가 정해짐 → `AUTO_RESOLVED`
+- 확정 전에 차가 출차함, 또는 관리자가 칸을 빈자리로 바꿈 → `CANCELLED`
+
+세 경우 모두 연결된 `plate_review_required` 관리자 알림은 읽음 처리됩니다.
+
 | 기능 | Method | URL |
 |---|---:|---|
 | 번호판 보정 대기 목록 | GET | `/api/plate-correction-reviews/pending` |
@@ -379,6 +413,9 @@ plate_correction_review.review_status = CONFIRMED
 plate_correction_review.selected_plate
 연결된 번호판 보정 알림 읽음 처리
 ```
+
+- 이미 출차한 주차 기록을 확정하면 기록의 번호만 고치고 주차면(`parking_zone`) 번호는 바꾸지 않습니다. 그 칸에는 다른 차가 있거나 비어 있기 때문입니다.
+- `NEEDS_REVIEW`가 아닌(이미 처리된) 항목을 다시 확정하면 `409 Conflict`("이미 처리된 번호판 검토 항목입니다.")를 반환합니다.
 
 확정 응답 예시:
 
@@ -477,6 +514,8 @@ slot   일반 주차칸
 aisle  통로 주차칸
 ```
 
+`current_car_number`는 빈 칸이면 `null`, 차가 있지만 번호가 없는 칸(관리자가 `주차됨`·`사용 불가`로 바꾼 칸)이면 빈 문자열 `""`입니다.
+
 ## 14. 앱 문의/알림/설정
 
 | 기능 | Method | URL |
@@ -529,7 +568,15 @@ FastAPI가 Spring Boot로 전달하는 주차/차단기 API입니다.
 - `/api/gate/check` 요청의 아파트 번호는 `apartmentNo`, `apartment_no`, `a_no` 중 하나로 전달할 수 있습니다.
 - 입차 이벤트는 기존 `image_path`와 새 `image_base64`를 모두 받을 수 있습니다. `image_base64`가 있으면 Spring Boot가 이미지 파일을 `/uploads/parking-snapshots/...`로 저장한 뒤 그 경로를 `parking_history.image_path`에 저장합니다.
 - 번호판 수정 `/api/parking/update-plate`도 `image_base64`를 받을 수 있으며, 이미 생성된 진행 중 주차 기록의 `image_path`를 갱신합니다.
-- 번호판 수정 요청에 `needs_review=true`와 후보 목록이 포함되면 `plate_correction_review`에 관리자 확인 대기 기록을 저장하고 `plate_review_required` 관리자 알림을 생성할 수 있습니다.
+- 번호판 수정 요청에 `needs_review=true`와 후보 목록이 포함되면 `plate_correction_review`에 관리자 확인 대기 기록을 저장하고 `plate_review_required` 관리자 알림을 생성할 수 있습니다. `needs_review`가 없으면 확실한 번호로 보고, 남아 있던 검토 항목을 `AUTO_RESOLVED`로 닫습니다.
+- 출차 요청의 `exit_time`이 그 칸 현재 차량의 입차 시각보다 이전이면 출차를 무시하고 `"result": "ignored"`를 반환합니다. 같은 칸에 새로 들어온 차를 보호합니다.
+- 통로(이중주차) 칸 여부는 칸 종류 `zone_type = double_lane`으로 판단합니다.
+- `/api/gate/assign-plate`는 이미 출차한 주차 기록에는 번호를 붙이지 않고 `409 Conflict`("이미 출차한 주차 기록에는 번호판을 연결할 수 없습니다.")를 반환합니다.
+
+차단기 개방 판단 (`/api/gate/check`):
+
+- 입주민 차량이라도 가입 승인 대기·거절(`PENDING`, `REJECTED`) 입주민의 차량이거나, 다른 아파트 입주민의 차량이면 입주민 차량으로 보지 않습니다. 이때 `reason`은 "가입 승인되지 않았거나 다른 아파트 입주민의 차량입니다."입니다.
+- 차단기 점유율(만차) 판단과 대시보드 사용률은 같은 기준을 씁니다: 일반 주차칸(`normal`)만 세고, 그중 `occupied` 칸을 사용 중으로 봅니다.
 - OCR 실패 등 Python 알림 요청은 `/api/gate/alert`를 통해 관리자 알림(`manager_notification`)으로 저장합니다. `apartment_no`나 `history_id`가 없어도 `zone`으로 주차구역을 찾아 해당 아파트 알림으로 저장합니다.
 - OCR 실패 알림은 `reference_type=parking_history`, `reference_id=history_id` 기준으로 저장합니다. `history_id`가 없는 경우에도 알림은 저장할 수 있지만, 알림 상세의 `parkingHistory`는 null입니다.
 
@@ -597,6 +644,7 @@ FastAPI가 Spring Boot로 전달하는 주차/차단기 API입니다.
 |---|---|
 | `empty` | 비어 있음 |
 | `occupied` | 사용 중 |
+| `reserved` | 예약 (차가 나간 칸을 앱 대기자에게 잡아 둔 상태, 3분 안에 안 들어오면 다음 대기자에게 넘어가거나 빈자리로 돌아감) |
 | `disabled` | 사용 불가 |
 
 ### 주차구역 종류
@@ -621,6 +669,8 @@ FastAPI가 Spring Boot로 전달하는 주차/차단기 API입니다.
 |---|---|
 | `NEEDS_REVIEW` | 관리자 확인 필요 |
 | `CONFIRMED` | 관리자 확정 완료 |
+| `AUTO_RESOLVED` | 확정 전에 역추적·재인식으로 번호가 정해짐 |
+| `CANCELLED` | 확정 전에 출차함 (또는 관리자가 빈자리로 변경) |
 
 ## 17. 프론트/앱 호출 주의사항
 
@@ -631,14 +681,8 @@ FastAPI가 Spring Boot로 전달하는 주차/차단기 API입니다.
 - Flutter 앱 최신 참고본은 `app\parking2-main`이며, API 기본 주소는 `lib\main.dart`의 `baseUrl`을 사용합니다.
 - Android 에뮬레이터에서는 `localhost` 대신 `10.0.2.2`를 사용합니다.
 
-## 18. 현재 확인된 주의사항
+## 18. 참고
 
-- 최신 앱 참고본 `app\parking2-main` 기준 `parking_screen.dart`는 백엔드 앱 주차구역 응답의 `type == "aisle"` 기준으로 통로 주차칸을 구분합니다.
-- 최신 앱 참고본 `app\parking2-main` 기준 `settings_screen.dart`는 `/api/user-info`의 `a_name`을 화면에 반영하고 `POST /api/test-push`를 호출합니다.
-- 최신 앱 참고본 `app\parking2-main` 기준 `main.dart`에는 FCM background handler가 추가되어 있습니다.
 - `POST /api/test-push`는 `RESIDENT` 권한이 필요합니다.
 - 앱 입주민 차량/방문차량 등록 API는 등록 가능 대수 제한과 차량번호 중복을 함께 검사합니다.
-- 최신 앱 참고본 `app\parking2-main\pubspec.yaml`에서 `http`는 현재 `dev_dependencies` 아래에 있습니다. 앱 런타임 코드가 사용하므로 정리 기준으로는 `dependencies` 아래로 옮기는 것이 안전하지만, 이번 문서 정리에서는 코드 수정은 하지 않습니다.
-- `src/main/resources/application-secret.properties`에는 DB/메일/JWT 비밀값이 들어 있고 Git에 올리지 않습니다.
-- `src/main/resources/firebase-key.json`은 현재 존재합니다. 서비스 계정 키이므로 Git에 올리지 않습니다.
-- 이미 원격 저장소에 올라간 키는 삭제 커밋만으로 안전해지지 않으므로 재발급해야 합니다.
+- DB·메일·JWT 비밀값(`application-secret.properties`)과 Firebase 키(`firebase-key.json`)는 Git에 올리지 않습니다.
