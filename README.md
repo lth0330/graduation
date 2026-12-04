@@ -23,6 +23,8 @@ Park-On은 아파트 주차장에서 발생하는 차량 등록, 방문차량 �
 - Python 객체인식 기반 주차 상태 갱신
 - 차단기 개방 여부 판단
 - OCR 실패 또는 이상 주차 상황에 대한 관리자 알림
+- 번호를 읽지 못한 주차 차량을 번호판 보정 목록에 올려 관리자가 직접 입력
+- 빈자리 대기 신청과 예약(대기자에게 3분간 칸 확보)
 - 입주민 문의 작성 및 관리자 답변
 - Firebase FCM 기반 앱 알림
 
@@ -142,6 +144,20 @@ Python 객체인식
 -> 차단기 장비가 개방 여부 결정
 ```
 
+차단기 개방 기준:
+
+- 입주민 차량은 주차율과 관계없이 개방합니다. 단, 가입 승인되지 않은 입주민이나 다른 아파트 입주민의 차량은 입주민 차량으로 보지 않습니다.
+- 방문차량은 관리자 설정이 켜져 있으면 일반 주차칸 사용률 80% 이상 또는 빈자리 0개일 때 막습니다.
+- 관리자가 상시 개방을 켜면 조건과 관계없이 엽니다.
+
+```text
+번호 미확인 차량 보정
+-> 주차장 카메라가 번호를 못 읽고 입차(plate = UNKNOWN)
+-> 차단기 기록 역추적·재인식으로 번호가 정해지면 자동으로 채움
+-> 15초가 지나도 모르면 번호판 보정 목록에 올리고 관리자 알림
+-> 관리자가 웹에서 번호 직접 입력 (확정 전에 출차하면 목록에서 내려감)
+```
+
 핵심 테이블은 다음과 같습니다.
 
 | 테이블 | 역할 |
@@ -157,13 +173,54 @@ Python 객체인식
 | `gate_entry_log` | 차단기 통과 기록 |
 | `plate_correction_review` | 번호판 보정 대기/확정 |
 
-## 5. 시연영상 링크
+## 5. 실행 방법
+
+필요한 것: Java 17, MySQL 8 (DB 이름 `datasample`)
+
+```bash
+./gradlew bootRun          # http://localhost:8080
+./gradlew test             # 단위 테스트
+./gradlew bootJar          # build/libs/graduation-0.0.1-SNAPSHOT.jar
+```
+
+### 설정 값
+
+비밀값은 Git에 올리지 않습니다. 아래 둘 중 하나로 넣습니다.
+
+1. `src/main/resources/application-secret.properties` 파일 (`.gitignore` 대상)
+
+   ```properties
+   secret.datasource.url=jdbc:mysql://localhost:3306/datasample?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+   secret.datasource.username=
+   secret.datasource.password=
+   secret.mail.username=
+   secret.mail.password=
+   secret.jwt.secret=
+   ```
+
+2. 환경변수: `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `JWT_SECRET`, `APP_FRONTEND_URL`(가입 승인 메일 링크, 기본 `http://localhost:5173`), `SERVER_PORT`
+
+앱 푸시 알림(FCM)을 쓰려면 Firebase 서비스 계정 키를 `src/main/resources/firebase-key.json`에 둡니다. 이 파일도 Git에 올리지 않습니다.
+
+### 주의: 시작할 때 DB 초기화
+
+`spring.sql.init.mode=always`라서 켤 때마다 `sql/sample-schema.sql`, `sql/data.sql`을 다시 실행합니다. 이미 쓰고 있는 DB를 그대로 두려면 환경변수로 끕니다.
+
+```bash
+SPRING_SQL_INIT_MODE=never ./gradlew bootRun
+```
+
+### 배포
+
+시연용 서버는 AWS EC2(백엔드)와 RDS(MySQL 8.4)에서 운영했습니다. 서버에서는 jar를 systemd 서비스로 실행하고, DB·메일·JWT 값은 위 환경변수로 넣습니다.
+
+## 6. 시연영상 링크
 
 - 시연 영상: 추후 추가
 
-## 6. 참고 링크
+## 7. 참고 링크
 
-- GitHub: 추후 추가
+- GitHub: 백엔드 [lth0330/graduation](https://github.com/lth0330/graduation), 관리자 웹 [lth0330/graduation_front](https://github.com/lth0330/graduation_front)
 - Figma: 추후 추가
 - 발표 자료: 추후 추가
 - API 명세: `docs/backend_api_spec.md`
